@@ -1,0 +1,822 @@
+```
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A* City Navigator</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap"
+        rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0400;
+            font-family: 'Share Tech Mono', monospace;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* CRT scanline */
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0, 0, 0, 0.06) 3px, rgba(0, 0, 0, 0.06) 4px);
+            pointer-events: none;
+            z-index: 999;
+        }
+
+        #topbar {
+            height: 48px;
+            background: rgba(10, 4, 0, 0.95);
+            border-bottom: 1px solid rgba(255, 140, 0, 0.2);
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            gap: 20px;
+            flex-shrink: 0;
+            z-index: 10;
+        }
+
+        .logo {
+            font-family: 'Orbitron', monospace;
+            font-weight: 900;
+            font-size: 0.85rem;
+            color: #ff8c00;
+            letter-spacing: 4px;
+            text-shadow: 0 0 20px rgba(255, 140, 0, 0.8);
+        }
+
+        .sep {
+            color: rgba(255, 140, 0, 0.3);
+        }
+
+        .top-stat {
+            font-size: 0.65rem;
+            color: rgba(255, 180, 60, 0.6);
+            letter-spacing: 1px;
+        }
+
+        .top-stat span {
+            color: #ffb030;
+            font-size: 0.8rem;
+        }
+
+        .top-right {
+            margin-left: auto;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        #statusBar {
+            font-size: 0.65rem;
+            color: #ff8c00;
+            letter-spacing: 2px;
+            text-shadow: 0 0 10px rgba(255, 140, 0, 0.5);
+            animation: blink 1.5s infinite;
+        }
+
+        @keyframes blink {
+
+            0%,
+            100% {
+                opacity: 1
+            }
+
+            50% {
+                opacity: 0.5
+            }
+        }
+
+        #wrap {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        #canvas {
+            flex: 1;
+            display: block;
+            cursor: crosshair;
+        }
+
+        #sidebar {
+            width: 220px;
+            flex-shrink: 0;
+            background: rgba(8, 3, 0, 0.97);
+            border-left: 1px solid rgba(255, 140, 0, 0.15);
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+            overflow-y: auto;
+            z-index: 10;
+        }
+
+        .sblock {
+            padding: 14px 16px;
+            border-bottom: 1px solid rgba(255, 140, 0, 0.1);
+        }
+
+        .stitle {
+            font-size: 0.6rem;
+            letter-spacing: 3px;
+            color: rgba(255, 140, 0, 0.5);
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+
+        .sbtn {
+            display: block;
+            width: 100%;
+            background: rgba(255, 140, 0, 0.06);
+            border: 1px solid rgba(255, 140, 0, 0.25);
+            color: #ffb050;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.7rem;
+            letter-spacing: 2px;
+            padding: 8px 10px;
+            text-align: left;
+            cursor: pointer;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            transition: all 0.12s;
+            border-radius: 2px;
+        }
+
+        .sbtn:hover,
+        .sbtn.active {
+            background: rgba(255, 140, 0, 0.15);
+            border-color: rgba(255, 140, 0, 0.6);
+            color: #ff8c00;
+            text-shadow: 0 0 8px rgba(255, 140, 0, 0.6);
+            box-shadow: 0 0 12px rgba(255, 140, 0, 0.1) inset;
+        }
+
+        .sbtn.run {
+            background: rgba(255, 140, 0, 0.12);
+            border-color: rgba(255, 140, 0, 0.5);
+            color: #ff8c00;
+            text-align: center;
+            font-family: 'Orbitron', monospace;
+            font-weight: 700;
+            font-size: 0.75rem;
+            letter-spacing: 3px;
+            text-shadow: 0 0 10px rgba(255, 140, 0, 0.5);
+        }
+
+        .sbtn.run:hover {
+            background: rgba(255, 140, 0, 0.25);
+            box-shadow: 0 0 20px rgba(255, 140, 0, 0.2) inset, 0 0 20px rgba(255, 140, 0, 0.1);
+        }
+
+        .sbtn.danger {
+            border-color: rgba(255, 60, 0, 0.3);
+            color: rgba(255, 100, 50, 0.8);
+        }
+
+        .sbtn.danger:hover {
+            border-color: rgba(255, 60, 0, 0.6);
+            background: rgba(255, 60, 0, 0.08);
+        }
+
+        .speed-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .speed-wrap label {
+            font-size: 0.6rem;
+            color: rgba(255, 140, 0, 0.5);
+            letter-spacing: 1px;
+            flex-shrink: 0;
+        }
+
+        input[type=range] {
+            flex: 1;
+            -webkit-appearance: none;
+            height: 2px;
+            background: rgba(255, 140, 0, 0.2);
+            outline: none;
+            border-radius: 1px;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ff8c00;
+            box-shadow: 0 0 8px rgba(255, 140, 0, 0.8);
+            cursor: pointer;
+        }
+
+        #speedVal {
+            font-size: 0.7rem;
+            color: #ff8c00;
+            width: 14px;
+            text-align: right;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 6px;
+        }
+
+        .slabel {
+            font-size: 0.6rem;
+            color: rgba(255, 140, 0, 0.4);
+            letter-spacing: 1px;
+        }
+
+        .sval {
+            font-size: 0.85rem;
+            color: #ffb050;
+            text-shadow: 0 0 8px rgba(255, 140, 0, 0.4);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 7px;
+            font-size: 0.62rem;
+            color: rgba(255, 180, 60, 0.6);
+            letter-spacing: 1px;
+        }
+
+        .ldot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .hint {
+            font-size: 0.6rem;
+            color: rgba(255, 140, 0, 0.3);
+            line-height: 1.7;
+            letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="topbar">
+        <span class="logo">CITY NAVIGATOR</span>
+        <span class="sep">|</span>
+        <span class="top-stat">ALGORITHM <span>A*</span></span>
+        <span class="sep">|</span>
+        <span class="top-stat">HEURISTIC <span>MANHATTAN</span></span>
+        <span class="sep">|</span>
+        <span class="top-stat">MAP <span>MAPLEWOOD</span></span>
+        <div class="top-right">
+            <span id="statusBar">■ STANDBY</span>
+        </div>
+    </div>
+
+    <div id="wrap">
+        <canvas id="canvas"></canvas>
+
+        <div id="sidebar">
+            <div class="sblock">
+                <div class="stitle">Edit Mode</div>
+                <button class="sbtn active" id="modeStart" onclick="setMode('start')">◉ SET START</button>
+                <button class="sbtn" id="modeEnd" onclick="setMode('end')">◎ SET END</button>
+                <button class="sbtn" id="modeBlock" onclick="setMode('block')">✕ BLOCK ROAD</button>
+                <button class="sbtn" id="modeUnblock" onclick="setMode('unblock')">✓ UNBLOCK</button>
+            </div>
+
+            <div class="sblock">
+                <div class="stitle">Speed</div>
+                <div class="speed-wrap">
+                    <label>DELAY</label>
+                    <input type="range" id="speedSlider" min="1" max="10" value="5">
+                    <span id="speedVal">5</span>
+                </div>
+            </div>
+
+            <div class="sblock">
+                <button class="sbtn run" onclick="runAstar()">▶ RUN A*</button>
+                <button class="sbtn" onclick="stepOnce()" style="text-align:center;letter-spacing:2px">⏭ STEP</button>
+                <button class="sbtn danger" onclick="clearPath()">↺ CLEAR PATH</button>
+                <button class="sbtn danger" onclick="resetAll()">⬜ RESET MAP</button>
+            </div>
+
+            <div class="sblock">
+                <div class="stitle">Statistics</div>
+                <div class="stat-row"><span class="slabel">OPEN SET</span><span class="sval" id="sOpen">0</span></div>
+                <div class="stat-row"><span class="slabel">CLOSED</span><span class="sval" id="sClosed">0</span></div>
+                <div class="stat-row"><span class="slabel">PATH LEN</span><span class="sval" id="sPath">—</span></div>
+                <div class="stat-row"><span class="slabel">ITERATIONS</span><span class="sval" id="sIter">0</span></div>
+                <div class="stat-row"><span class="slabel">NODES</span><span class="sval" id="sNodes">0</span></div>
+                <div class="stat-row"><span class="slabel">EDGES</span><span class="sval" id="sEdges">0</span></div>
+            </div>
+
+            <div class="sblock">
+                <div class="stitle">Legend</div>
+                <div class="legend-item">
+                    <div class="ldot" style="background:#ff8c00;box-shadow:0 0 8px #ff8c00"></div>STREET
+                </div>
+                <div class="legend-item">
+                    <div class="ldot" style="background:#39ff14;box-shadow:0 0 8px #39ff14"></div>START NODE
+                </div>
+                <div class="legend-item">
+                    <div class="ldot" style="background:#ff3366;box-shadow:0 0 8px #ff3366"></div>END NODE
+                </div>
+                <div class="legend-item">
+                    <div class="ldot" style="background:rgba(0,180,255,0.8)"></div>OPEN SET
+                </div>
+                <div class="legend-item">
+                    <div class="ldot" style="background:rgba(255,100,30,0.6)"></div>CLOSED SET
+                </div>
+                <div class="legend-item">
+                    <div class="ldot" style="background:#00d4ff;box-shadow:0 0 8px #00d4ff"></div>A* PATH
+                </div>
+            </div>
+
+            <div class="sblock">
+                <div class="stitle">Instructions</div>
+                <div class="hint">
+                    Click intersections to set start/end.<br><br>
+                    Click edges to block/unblock roads.<br><br>
+                    Run A* to find optimal path.<br><br>
+                    Use Step to walk through algo.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        let W, H;
+        let nodes = [];   // {id, x, y, label}
+        let edges = [];   // {a, b, blocked}
+        let adjList = {}; // id -> [{id, edgeIdx}]
+
+        let startId = null, endId = null;
+        let editMode = 'start';
+
+        // A* state
+        let openSet = [];
+        let closedSet = new Set();
+        let cameFrom = {};
+        let gScore = {}, fScore = {};
+        let finalPath = [];
+        let running = false;
+        let iterations = 0;
+        let animTimer = null;
+
+        // Animation
+        let time = 0;
+        let pathAnim = 0; // dash offset
+
+        // ─── CITY GRAPH GENERATION ─────────────────────────────────────────────────
+        function buildCity() {
+            nodes = []; edges = []; adjList = {};
+            W = canvas.width; H = canvas.height;
+
+            const mx = 60, my = 40; // margins
+
+            // MAIN GRID — major streets
+            const gridCols = [0.05, 0.13, 0.22, 0.32, 0.42, 0.52, 0.62, 0.72, 0.82, 0.91, 0.97];
+            const gridRows = [0.06, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.74, 0.84, 0.93, 0.98];
+
+            // add jitter to make it organic
+            const jx = (W - mx * 2) * 0.025, jy = (H - my * 2) * 0.025;
+            function jit(v) { return (Math.random() - 0.5) * 2; }
+
+            let nodeMap = {};
+            let id = 0;
+
+            function addNode(x, y, label = '') {
+                const n = { id: id++, x: Math.round(x), y: Math.round(y), label };
+                nodes.push(n);
+                adjList[n.id] = [];
+                return n;
+            }
+
+            function addEdge(a, b) {
+                const idx = edges.length;
+                edges.push({ a: a.id, b: b.id, blocked: false });
+                adjList[a.id].push({ id: b.id, edgeIdx: idx });
+                adjList[b.id].push({ id: a.id, edgeIdx: idx });
+            }
+
+            // Main grid nodes
+            const grid = [];
+            for (let r = 0; r < gridRows.length; r++) {
+                grid[r] = [];
+                for (let c = 0; c < gridCols.length; c++) {
+                    const x = mx + gridCols[c] * (W - mx * 2) + jit() * jx;
+                    const y = my + gridRows[r] * (H - my * 2) + jit() * jy;
+                    grid[r][c] = addNode(x, y);
+                }
+            }
+
+            // Connect horizontal streets
+            for (let r = 0; r < gridRows.length; r++) {
+                for (let c = 0; c < gridCols.length - 1; c++) {
+                    // randomly skip some connections (blocks / dead ends)
+                    if (Math.random() > 0.12) addEdge(grid[r][c], grid[r][c + 1]);
+                }
+            }
+            // Connect vertical streets
+            for (let c = 0; c < gridCols.length; c++) {
+                for (let r = 0; r < gridRows.length - 1; r++) {
+                    if (Math.random() > 0.12) addEdge(grid[r][c], grid[r + 1][c]);
+                }
+            }
+
+            // Add diagonal shortcuts (avenues)
+            const diags = [
+                [0, 0, 2, 3], [1, 2, 3, 5], [2, 4, 4, 6], [0, 5, 3, 8],
+                [3, 1, 5, 3], [4, 3, 6, 5], [5, 6, 7, 8], [6, 2, 8, 4],
+                [1, 7, 3, 9], [4, 8, 6, 10], [7, 0, 9, 2], [8, 5, 10, 7],
+                [2, 9, 4, 10], [6, 8, 8, 9],
+            ];
+            diags.forEach(([r1, c1, r2, c2]) => {
+                if (r1 < gridRows.length && r2 < gridRows.length && c1 < gridCols.length && c2 < gridCols.length)
+                    addEdge(grid[r1][c1], grid[r2][c2]);
+            });
+
+            // Extra neighborhood nodes (mid-block intersections)
+            const extras = [
+                { rx: 0.18, ry: 0.40 }, { rx: 0.38, ry: 0.20 }, { rx: 0.60, ry: 0.30 },
+                { rx: 0.75, ry: 0.50 }, { rx: 0.85, ry: 0.18 }, { rx: 0.25, ry: 0.70 },
+                { rx: 0.47, ry: 0.60 }, { rx: 0.10, ry: 0.80 }, { rx: 0.55, ry: 0.85 },
+                { rx: 0.90, ry: 0.75 }, { rx: 0.35, ry: 0.90 }, { rx: 0.65, ry: 0.12 },
+                { rx: 0.12, ry: 0.55 }, { rx: 0.80, ry: 0.88 },
+            ];
+            const extraNodes = extras.map(({ rx, ry }) => addNode(mx + rx * (W - mx * 2), my + ry * (H - my * 2)));
+            // Connect each extra to its 2-3 nearest grid nodes
+            extraNodes.forEach(en => {
+                const dists = nodes
+                    .filter(n => n !== en)
+                    .map(n => ({ n, d: dist(en, n) }))
+                    .sort((a, b) => a.d - b.d)
+                    .slice(0, 3);
+                dists.forEach(({ n }) => {
+                    if (!edgeExists(en.id, n.id)) addEdge(en, n);
+                });
+            });
+
+            // Landmark labels on some grid intersections
+            const landmarks = [
+                [0, 0, 'NORTH GATE'], [0, 5, 'CENTRAL SQ'], [0, 10, 'EAST DOCK'],
+                [5, 2, 'TOWN HALL'], [5, 5, 'PLAZA'], [5, 8, 'MARKET'],
+                [10, 0, 'SOUTH AVE'], [10, 5, 'DEPOT'], [10, 10, 'TERMINAL'],
+                [3, 1, 'PARK'], [7, 9, 'HARBOR'],
+            ];
+            landmarks.forEach(([r, c, lbl]) => {
+                if (r < gridRows.length && c < gridCols.length)
+                    grid[r][c].label = lbl;
+            });
+
+            startId = grid[0][0].id;
+            endId = grid[10][10].id;
+
+            document.getElementById('sNodes').textContent = nodes.length;
+            document.getElementById('sEdges').textContent = edges.length;
+        }
+
+        function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+        function edgeExists(a, b) { return edges.some(e => (e.a === a && e.b === b) || (e.a === b && e.b === a)); }
+
+        function nodeById(id) { return nodes[id]; }
+
+        // ─── RENDERING ─────────────────────────────────────────────────────────────
+        function render() {
+            time++;
+            pathAnim = (pathAnim - 0.8) % 1000;
+            ctx.clearRect(0, 0, W, H);
+
+            // deep dark bg with subtle radial
+            const rg = ctx.createRadialGradient(W * 0.5, H * 0.5, 0, W * 0.5, H * 0.5, Math.max(W, H) * 0.7);
+            rg.addColorStop(0, '#0e0600');
+            rg.addColorStop(1, '#020100');
+            ctx.fillStyle = rg;
+            ctx.fillRect(0, 0, W, H);
+
+            // closed set glow on edges
+            closedSet.forEach(id => {
+                const n = nodeById(id);
+                adjList[id].forEach(({ id: nb, edgeIdx }) => {
+                    if (closedSet.has(nb) || nb === startId) {
+                        const m = nodeById(nb);
+                        drawEdgeGlow(n, m, 'rgba(255,80,20,0.35)', 'rgba(255,80,20,0.08)', 1.5);
+                    }
+                });
+            });
+
+            // open set glow
+            openSet.forEach(n => {
+                const nn = nodeById(n.id);
+                adjList[n.id].forEach(({ id: nb }) => {
+                    const m = nodeById(nb);
+                    drawEdgeGlow(nn, m, 'rgba(0,160,255,0.25)', 'rgba(0,120,255,0.06)', 1);
+                });
+            });
+
+            // all edges — base city streets
+            edges.forEach(e => {
+                if (e.blocked) return;
+                const a = nodeById(e.a), b = nodeById(e.b);
+                const d = dist(a, b);
+                const baseAlpha = Math.min(0.8, 40 / d + 0.1);
+                // glow
+                ctx.save();
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = `rgba(255,120,0,${baseAlpha * 0.4})`;
+                ctx.strokeStyle = `rgba(255,140,0,${baseAlpha * 0.7})`;
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+                ctx.stroke();
+                ctx.restore();
+                // thin bright core
+                ctx.strokeStyle = `rgba(255,200,80,${baseAlpha * 0.5})`;
+                ctx.lineWidth = 0.5;
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+                ctx.stroke();
+            });
+
+            // blocked edges
+            edges.forEach(e => {
+                if (!e.blocked) return;
+                const a = nodeById(e.a), b = nodeById(e.b);
+                ctx.strokeStyle = 'rgba(255,30,0,0.25)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([3, 5]);
+                ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+                ctx.setLineDash([]);
+            });
+
+            // FINAL PATH — neon blue glowing line
+            if (finalPath.length > 1) {
+                const pts = finalPath.map(id => nodeById(id));
+                // outer glow
+                for (let layer = 0; layer < 4; layer++) {
+                    ctx.save();
+                    ctx.shadowBlur = 20 - layer * 3;
+                    ctx.shadowColor = 'rgba(0,212,255,0.9)';
+                    ctx.strokeStyle = `rgba(0,212,255,${0.15 + layer * 0.2})`;
+                    ctx.lineWidth = 12 - layer * 2.5;
+                    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+                    ctx.beginPath();
+                    pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+                    ctx.stroke();
+                    ctx.restore();
+                }
+                // animated dash
+                ctx.save();
+                ctx.strokeStyle = 'rgba(180,240,255,0.9)';
+                ctx.lineWidth = 1.5;
+                ctx.lineCap = 'round';
+                ctx.setLineDash([8, 12]);
+                ctx.lineDashOffset = pathAnim;
+                ctx.beginPath();
+                pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // nodes (intersections)
+            nodes.forEach(n => {
+                const isStart = n.id === startId, isEnd = n.id === endId;
+                const inOpen = openSet.some(o => o.id === n.id);
+                const inClosed = closedSet.has(n.id);
+                const inPath = finalPath.includes(n.id);
+
+                let color = 'rgba(255,140,0,0.6)', glow = 'rgba(255,140,0,0.3)', r = 2.5;
+                if (inClosed && !isStart && !isEnd) { color = 'rgba(255,80,20,0.7)'; glow = 'rgba(255,80,20,0.4)'; r = 2.5; }
+                if (inOpen) { color = 'rgba(0,180,255,0.9)'; glow = 'rgba(0,180,255,0.5)'; r = 3.5; }
+                if (inPath) { color = '#00d4ff'; glow = 'rgba(0,212,255,0.8)'; r = 4; }
+                if (isStart) { color = '#39ff14'; glow = 'rgba(57,255,20,0.8)'; r = 7; }
+                if (isEnd) { color = '#ff3366'; glow = 'rgba(255,51,102,0.8)'; r = 7; }
+
+                ctx.save();
+                ctx.shadowBlur = isStart || isEnd ? 25 : 12;
+                ctx.shadowColor = glow;
+                ctx.fillStyle = color;
+                ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+
+                // pulse ring for start/end
+                if (isStart || isEnd) {
+                    const pulse = ((time * 0.04) % 1);
+                    ctx.save();
+                    ctx.strokeStyle = color;
+                    ctx.globalAlpha = (1 - pulse) * 0.6;
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.arc(n.x, n.y, r + pulse * 20, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // labels for landmark nodes
+                if (n.label) {
+                    ctx.save();
+                    ctx.font = `9px 'Share Tech Mono'`;
+                    ctx.fillStyle = 'rgba(255,180,60,0.5)';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(n.label, n.x, n.y - 10);
+                    ctx.restore();
+                }
+            });
+
+            requestAnimationFrame(render);
+        }
+
+        function drawEdgeGlow(a, b, colorCore, colorOuter, w) {
+            ctx.save();
+            ctx.shadowBlur = 10; ctx.shadowColor = colorOuter;
+            ctx.strokeStyle = colorCore;
+            ctx.lineWidth = w * 2.5;
+            ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            ctx.restore();
+        }
+
+        // ─── A* ─────────────────────────────────────────────────────────────────────
+        function heuristic(a, b) { return dist(nodeById(a), nodeById(b)); }
+
+        function initSearch() {
+            if (startId === null || endId === null) return false;
+            openSet = [{ id: startId }];
+            closedSet = new Set();
+            cameFrom = {};
+            gScore = { [startId]: 0 };
+            fScore = { [startId]: heuristic(startId, endId) };
+            finalPath = []; iterations = 0;
+            updateStats();
+            return true;
+        }
+
+        function astarStep() {
+            if (!openSet.length) { setStatus('■ NO PATH'); running = false; return false; }
+            openSet.sort((a, b) => (fScore[a.id] || Infinity) - (fScore[b.id] || Infinity));
+            const cur = openSet.shift();
+            iterations++;
+
+            if (cur.id === endId) {
+                // reconstruct
+                finalPath = [];
+                let c = cur.id;
+                while (c !== undefined) { finalPath.unshift(c); c = cameFrom[c]; }
+                setStatus(`✓ PATH — ${finalPath.length} NODES`);
+                running = false;
+                updateStats();
+                return false;
+            }
+
+            closedSet.add(cur.id);
+            adjList[cur.id].forEach(({ id: nb, edgeIdx }) => {
+                if (closedSet.has(nb) || edges[edgeIdx].blocked) return;
+                const tg = (gScore[cur.id] || 0) + dist(nodeById(cur.id), nodeById(nb));
+                if (tg < (gScore[nb] || Infinity)) {
+                    cameFrom[nb] = cur.id;
+                    gScore[nb] = tg;
+                    fScore[nb] = tg + heuristic(nb, endId);
+                    if (!openSet.some(o => o.id === nb)) openSet.push({ id: nb });
+                }
+            });
+            updateStats();
+            return true;
+        }
+
+        function runAstar() {
+            if (running) return;
+            if (!openSet.length || iterations === 0) { if (!initSearch()) return; }
+            running = true;
+            setStatus('▶ SEARCHING...');
+            const sp = parseInt(document.getElementById('speedSlider').value);
+            const delay = Math.max(5, 130 - sp * 12);
+            clearInterval(animTimer);
+            animTimer = setInterval(() => { if (!astarStep()) { clearInterval(animTimer); running = false; } }, delay);
+        }
+
+        function stepOnce() {
+            if (running) return;
+            if (!openSet.length && iterations === 0) { if (!initSearch()) return; }
+            astarStep();
+        }
+
+        function clearPath() {
+            clearInterval(animTimer); running = false;
+            openSet = []; closedSet = new Set();
+            cameFrom = {}; gScore = {}; fScore = {};
+            finalPath = []; iterations = 0;
+            updateStats(); setStatus('■ CLEARED');
+        }
+
+        function resetAll() {
+            clearPath();
+            buildCity();
+            setStatus('■ STANDBY');
+            updateStats();
+        }
+
+        function updateStats() {
+            document.getElementById('sOpen').textContent = openSet.length;
+            document.getElementById('sClosed').textContent = closedSet.size;
+            document.getElementById('sPath').textContent = finalPath.length || '—';
+            document.getElementById('sIter').textContent = iterations;
+        }
+
+        function setStatus(msg) { document.getElementById('statusBar').textContent = msg; }
+
+        // ─── INPUT ─────────────────────────────────────────────────────────────────
+        function setMode(m) {
+            editMode = m;
+            ['modeStart', 'modeEnd', 'modeBlock', 'modeUnblock'].forEach(id => {
+                document.getElementById(id).classList.toggle('active', id === 'mode' + m.charAt(0).toUpperCase() + m.slice(1));
+            });
+        }
+
+        function nearestNode(x, y, maxD = 30) {
+            let best = null, bd = Infinity;
+            nodes.forEach(n => { const d = Math.hypot(n.x - x, n.y - y); if (d < bd) { bd = d; best = n; } });
+            return bd < maxD ? best : null;
+        }
+
+        function nearestEdge(x, y, maxD = 15) {
+            let best = null, bd = Infinity, bi = -1;
+            edges.forEach((e, i) => {
+                if (e.blocked && editMode === 'block') return;
+                if (!e.blocked && editMode === 'unblock') return;
+                const a = nodeById(e.a), b = nodeById(e.b);
+                const d = pointToSegDist(x, y, a.x, a.y, b.x, b.y);
+                if (d < bd) { bd = d; best = e; bi = i; }
+            });
+            return bd < maxD ? { edge: best, idx: bi } : null;
+        }
+
+        function pointToSegDist(px, py, ax, ay, bx, by) {
+            const dx = bx - ax, dy = by - ay;
+            const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+            return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+        }
+
+        canvas.addEventListener('click', e => {
+            const rect = canvas.getBoundingClientRect();
+            const sx = canvas.width / rect.width, sy = canvas.height / rect.height;
+            const x = (e.clientX - rect.left) * sx, y = (e.clientY - rect.top) * sy;
+
+            if (editMode === 'start' || editMode === 'end') {
+                const n = nearestNode(x, y);
+                if (n) {
+                    clearPath();
+                    if (editMode === 'start') startId = n.id;
+                    else endId = n.id;
+                }
+            } else {
+                const res = nearestEdge(x, y);
+                if (res) {
+                    res.edge.blocked = editMode === 'block';
+                    clearPath();
+                }
+            }
+        });
+
+        // resize
+        function resize() {
+            const sidebar = document.getElementById('sidebar');
+            const topbar = document.getElementById('topbar');
+            canvas.width = window.innerWidth - sidebar.offsetWidth;
+            canvas.height = window.innerHeight - topbar.offsetHeight;
+            W = canvas.width; H = canvas.height;
+            buildCity();
+        }
+
+        document.getElementById('speedSlider').addEventListener('input', function () {
+            document.getElementById('speedVal').textContent = this.value;
+        });
+
+        window.addEventListener('resize', () => { resize(); clearPath(); });
+        resize();
+        render();
+        setStatus('■ STANDBY');
+    </script>
+</body>
+
+</html>
+```
